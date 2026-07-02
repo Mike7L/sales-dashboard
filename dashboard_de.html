@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strandkiosk — Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#0f1720; --card:#172230; --ink:#e8eef5; --muted:#9fb3c8;
+          --accent:#37b3a4; --warn:#e2b33c; --bad:#e26d5c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:24px 18px 80px; }
+  h1 { font-size:26px; margin:8px 0 4px; }
+  h2 { font-size:21px; margin:38px 0 6px; border-left:4px solid var(--accent);
+       padding-left:10px; }
+  p { color:var(--ink); }
+  .muted { color:var(--muted); font-size:14px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; margin:14px 0;
+          box-shadow:0 1px 0 rgba(255,255,255,.04) inset; }
+  .note { background:rgba(226,179,60,.10); border:1px solid rgba(226,179,60,.35);
+          border-radius:10px; padding:10px 14px; font-size:14px; color:#f0dca0; }
+  .kpis { display:flex; flex-wrap:wrap; gap:10px; margin:10px 0; }
+  .kpi { background:var(--card); border-radius:12px; padding:12px 16px; flex:1 1 120px; }
+  .kpi b { display:block; font-size:24px; color:var(--accent); }
+  .kpi span { font-size:13px; color:var(--muted); }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 8px; }
+  .chip { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted);
+          cursor:pointer; padding:3px 11px; border:1px solid rgba(255,255,255,.16);
+          border-radius:20px; user-select:none; }
+  .chip .sw { width:10px; height:10px; border-radius:2px; }
+  .chip.off { opacity:.35; }
+  .chip:hover { border-color:rgba(255,255,255,.4); }
+  canvas { max-height:340px; }
+  .card.tall canvas { max-height:none; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.07); text-align:center; }
+  th:first-child,td:first-child { text-align:left; }
+  .pos { color:var(--accent); } .neg { color:var(--bad); }
+  footer { color:var(--muted); font-size:13px; margin-top:40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Strandkiosk — interaktive Verkaufsauswertung</h1>
+
+  <div class="kpis" id="kpis"></div>
+
+  <h2 id="h2_1"></h2>
+  <p id="p_weather"></p>
+  <div id="windlegend" style="display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-bottom:8px;"></div>
+  <div class="card"><canvas id="ch_series"></canvas></div>
+  <p class="muted" id="cap_series"></p>
+  <div class="card"><canvas id="ch_scatter"></canvas></div>
+  <p class="muted" id="cap_scatter"></p>
+
+  <h2 id="h2_2"></h2>
+  <p id="p_wind"></p>
+  <div class="card"><canvas id="ch_wind"></canvas></div>
+
+  <h2 id="h2_3"></h2>
+  <p id="p_hourly"></p>
+  <div class="card"><canvas id="ch_hourly"></canvas></div>
+  <div class="chips" id="hourunitslegend"></div>
+  <div class="card tall" style="height:420px"><canvas id="ch_hourunits"></canvas></div>
+  <p class="muted" id="cap_hourunits"></p>
+
+  <h2 id="h2_4"></h2>
+  <p id="p_hourmix"></p>
+  <div class="chips" id="hourmixlegend"></div>
+  <div class="card tall" style="height:420px"><canvas id="ch_hourmix"></canvas></div>
+  <p class="muted" id="cap_hourmix"></p>
+
+  <h2 id="h2_5"></h2>
+  <p class="muted" id="cap_corr"></p>
+  <div class="chips" id="corrlegend"></div>
+  <div class="card"><canvas id="ch_corr"></canvas></div>
+
+  <h2 id="h2_6"></h2>
+  <p id="p_pareto"></p>
+  <div style="display:flex; flex-wrap:wrap; gap:16px; align-items:center;">
+    <div class="card" style="flex:1 1 280px; height:300px; display:flex; justify-content:center;"><canvas id="ch_pareto"></canvas></div>
+    <div id="pielegend" style="flex:1 1 220px; font-size:13px;"></div>
+  </div>
+
+  <h2 id="h2_7"></h2>
+  <p id="p_daymix"></p>
+  <div class="chips" id="daymixlegend"></div>
+  <div class="card tall" style="height:960px"><canvas id="ch_daymix"></canvas></div>
+
+  <h2 id="h2_8"></h2>
+  <p id="p_basket"></p>
+  <div class="kpis" id="basket_kpis"></div>
+  <div class="chips" id="basketlegend"></div>
+  <div class="card" style="height:380px"><canvas id="ch_basket"></canvas></div>
+  <p class="muted" id="cap_basket"></p>
+
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const DATA = {"meta": {"period": "22.05–30.06.2026", "n_days": 35, "anom": ["17.05", "18.05", "19.05", "20.05"], "closed": ["Do"], "total_umsatz": 16821, "total_trans": 1730, "avg_ticket": 9.72}, "series": [{"date": "22.05", "wday": "Fr", "umsatz": 569.0, "trans": 46, "tmax": 16.7, "wind": 19.9, "sonne": 10.4, "regen": 0.0}, {"date": "23.05", "wday": "Sa", "umsatz": 595.0, "trans": 52, "tmax": 18.7, "wind": 22.5, "sonne": 15.3, "regen": 1.1}, {"date": "24.05", "wday": "So", "umsatz": 1105.0, "trans": 102, "tmax": 15.5, "wind": 16.5, "sonne": 15.1, "regen": 0.0}, {"date": "25.05", "wday": "Mo", "umsatz": 725.0, "trans": 70, "tmax": 18.2, "wind": 19.9, "sonne": 15.9, "regen": 0.0}, {"date": "26.05", "wday": "Di", "umsatz": 307.5, "trans": 39, "tmax": 18.8, "wind": 26.7, "sonne": 16.1, "regen": 0.0}, {"date": "27.05", "wday": "Mi", "umsatz": 353.5, "trans": 42, "tmax": 13.6, "wind": 30.6, "sonne": 15.8, "regen": 0.0}, {"date": "29.05", "wday": "Fr", "umsatz": 549.5, "trans": 53, "tmax": 19.4, "wind": 25.8, "sonne": 15.3, "regen": 0.8}, {"date": "30.05", "wday": "Sa", "umsatz": 673.5, "trans": 71, "tmax": 16.1, "wind": 25.2, "sonne": 16.2, "regen": 0.0}, {"date": "31.05", "wday": "So", "umsatz": 550.0, "trans": 51, "tmax": 14.7, "wind": 17.2, "sonne": 12.6, "regen": 0.4}, {"date": "01.06", "wday": "Mo", "umsatz": 729.0, "trans": 96, "tmax": 17.7, "wind": 14.9, "sonne": 12.3, "regen": 0.1}, {"date": "02.06", "wday": "Di", "umsatz": 440.5, "trans": 44, "tmax": 22.2, "wind": 24.8, "sonne": 13.7, "regen": 0.8}, {"date": "03.06", "wday": "Mi", "umsatz": 289.5, "trans": 34, "tmax": 17.1, "wind": 28.8, "sonne": 11.2, "regen": 6.1}, {"date": "05.06", "wday": "Fr", "umsatz": 649.0, "trans": 58, "tmax": 16.3, "wind": 31.9, "sonne": 16.7, "regen": 5.1}, {"date": "06.06", "wday": "Sa", "umsatz": 734.5, "trans": 63, "tmax": 19.4, "wind": 18.7, "sonne": 13.4, "regen": 0.5}, {"date": "07.06", "wday": "So", "umsatz": 164.5, "trans": 14, "tmax": 17.0, "wind": 34.1, "sonne": 13.8, "regen": 3.7}, {"date": "08.06", "wday": "Mo", "umsatz": 291.0, "trans": 32, "tmax": 18.2, "wind": 22.6, "sonne": 8.1, "regen": 3.1}, {"date": "09.06", "wday": "Di", "umsatz": 203.5, "trans": 24, "tmax": 16.6, "wind": 31.7, "sonne": 14.1, "regen": 11.7}, {"date": "10.06", "wday": "Mi", "umsatz": 321.5, "trans": 40, "tmax": 15.5, "wind": 33.0, "sonne": 15.6, "regen": 6.9}, {"date": "12.06", "wday": "Fr", "umsatz": 83.5, "trans": 13, "tmax": 16.3, "wind": 33.7, "sonne": 7.0, "regen": 3.6}, {"date": "13.06", "wday": "Sa", "umsatz": 34.5, "trans": 5, "tmax": 14.7, "wind": 41.7, "sonne": 10.8, "regen": 6.4}, {"date": "14.06", "wday": "So", "umsatz": 34.5, "trans": 6, "tmax": 14.5, "wind": 41.4, "sonne": 12.8, "regen": 4.1}, {"date": "15.06", "wday": "Mo", "umsatz": 28.0, "trans": 4, "tmax": 13.9, "wind": 39.1, "sonne": 4.8, "regen": 0.8}, {"date": "16.06", "wday": "Di", "umsatz": 778.5, "trans": 79, "tmax": 14.4, "wind": 24.2, "sonne": 13.5, "regen": 0.0}, {"date": "17.06", "wday": "Mi", "umsatz": 138.0, "trans": 18, "tmax": 17.5, "wind": 27.0, "sonne": 8.2, "regen": 2.4}, {"date": "19.06", "wday": "Fr", "umsatz": 901.5, "trans": 99, "tmax": 25.8, "wind": 20.0, "sonne": 13.5, "regen": 0.7}, {"date": "20.06", "wday": "Sa", "umsatz": 832.5, "trans": 77, "tmax": 23.6, "wind": 31.4, "sonne": 16.0, "regen": 6.1}, {"date": "21.06", "wday": "So", "umsatz": 417.0, "trans": 47, "tmax": 19.9, "wind": 23.9, "sonne": 17.0, "regen": 0.0}, {"date": "22.06", "wday": "Mo", "umsatz": 467.5, "trans": 46, "tmax": 17.3, "wind": 25.7, "sonne": 16.5, "regen": 0.0}, {"date": "23.06", "wday": "Di", "umsatz": 497.0, "trans": 49, "tmax": 19.3, "wind": 15.5, "sonne": 15.3, "regen": 0.0}, {"date": "24.06", "wday": "Mi", "umsatz": 544.0, "trans": 56, "tmax": 23.6, "wind": 13.8, "sonne": 16.2, "regen": 0.1}, {"date": "26.06", "wday": "Fr", "umsatz": 687.5, "trans": 71, "tmax": 29.5, "wind": 20.0, "sonne": 17.0, "regen": 0.0}, {"date": "27.06", "wday": "Sa", "umsatz": 547.0, "trans": 52, "tmax": 27.0, "wind": 37.5, "sonne": 11.4, "regen": 2.0}, {"date": "28.06", "wday": "So", "umsatz": 560.0, "trans": 66, "tmax": 23.4, "wind": 20.3, "sonne": 16.0, "regen": 2.5}, {"date": "29.06", "wday": "Mo", "umsatz": 503.0, "trans": 50, "tmax": 20.7, "wind": 19.6, "sonne": 16.5, "regen": 0.0}, {"date": "30.06", "wday": "Di", "umsatz": 516.0, "trans": 61, "tmax": 21.4, "wind": 20.2, "sonne": 9.1, "regen": 0.2}], "scatter_trend": [{"x": 13.8, "y": 77}, {"x": 41.7, "y": 13}], "scatter_r": -0.69, "overall_corr": {"Выручка": {"Tmax": 0.38, "Sonne": 0.49, "Regen": -0.43, "Wind": -0.66}, "Транзакции": {"Tmax": 0.41, "Sonne": 0.47, "Regen": -0.43, "Wind": -0.69}, "Чаевые": {"Tmax": 0.17, "Sonne": 0.32, "Regen": -0.33, "Wind": -0.5}}, "cat_corr": {"Pommes": {"Tmax": 0.01, "Sonne": 0.37, "Regen": -0.41, "Wind": -0.5}, "Fischbrötchen": {"Tmax": 0.27, "Sonne": 0.44, "Regen": -0.39, "Wind": -0.65}, "Bier": {"Tmax": 0.45, "Sonne": 0.42, "Regen": -0.19, "Wind": -0.39}, "Softdrinks": {"Tmax": 0.55, "Sonne": 0.44, "Regen": -0.51, "Wind": -0.63}, "Kaffee": {"Tmax": -0.05, "Sonne": 0.26, "Regen": -0.48, "Wind": -0.57}, "Eis": {"Tmax": 0.69, "Sonne": 0.39, "Regen": -0.14, "Wind": -0.42}, "Snacks": {"Tmax": -0.14, "Sonne": 0.25, "Regen": -0.08, "Wind": -0.14}}, "buckets": [{"label": "Ruhig (< 25 km/h)", "n": 18, "trans": 63.0, "umsatz": 619}, {"label": "Mäßig (25–32 km/h)", "n": 10, "trans": 46.2, "umsatz": 446}, {"label": "Stark (> 32 km/h)", "n": 7, "trans": 19.1, "umsatz": 173}], "hourly": [{"hour": "11", "checks": 20}, {"hour": "12", "checks": 268}, {"hour": "13", "checks": 344}, {"hour": "14", "checks": 314}, {"hour": "15", "checks": 309}, {"hour": "16", "checks": 241}, {"hour": "17", "checks": 147}, {"hour": "18", "checks": 56}, {"hour": "19", "checks": 19}, {"hour": "20", "checks": 12}], "pareto": [{"name": "Pommes", "rev": 2752, "cum": 16}, {"name": "Backfisch", "rev": 2176, "cum": 29}, {"name": "Softdrink", "rev": 2058, "cum": 42}, {"name": "Bier", "rev": 1950, "cum": 53}, {"name": "Matjes", "rev": 1703, "cum": 63}, {"name": "Krabbe", "rev": 1092, "cum": 70}, {"name": "Räucherlachs", "rev": 833, "cum": 75}, {"name": "Cappuccino", "rev": 406, "cum": 77}, {"name": "Bismark", "rev": 384, "cum": 79}, {"name": "Sherry", "rev": 360, "cum": 82}, {"name": "Crema", "rev": 309, "cum": 83}, {"name": "Magnum Mandel", "rev": 288, "cum": 85}, {"name": "Scavi&Ray", "rev": 273, "cum": 87}, {"name": "Cornetto Haselnuss", "rev": 220, "cum": 88}, {"name": "Nogger", "rev": 206, "cum": 89}], "basket": {"avg_lines": 1.67, "single": 54, "attach": 38, "miss": 62}, "pairs": [{"pair": "Pommes + Softdrink", "n": 109}, {"pair": "Bier + Softdrink", "n": 89}, {"pair": "Bier + Pommes", "n": 78}, {"pair": "Backfisch + Pommes", "n": 76}, {"pair": "Bier + Matjes", "n": 60}, {"pair": "Backfisch + Softdrink", "n": 55}, {"pair": "Matjes + Pommes", "n": 49}, {"pair": "Matjes + Softdrink", "n": 41}], "solo": [{"item": "Pommes", "n": 194, "share": 42}, {"item": "Softdrink", "n": 136, "share": 33}, {"item": "Bier", "n": 117, "share": 33}, {"item": "Matjes", "n": 59, "share": 28}, {"item": "Backfisch", "n": 49, "share": 23}, {"item": "Cappuccino", "n": 39, "share": 42}, {"item": "Crema", "n": 39, "share": 52}, {"item": "Krabbe", "n": 22, "share": 29}, {"item": "Twister", "n": 22, "share": 34}, {"item": "Magnum Classic", "n": 22, "share": 39}], "modes": [{"item": "Pommes", "total": 461, "solo": 194, "combo": 267, "partners": [["Softdrink", 109], ["Bier", 78], ["Backfisch", 76]]}, {"item": "Softdrink", "total": 412, "solo": 136, "combo": 276, "partners": [["Pommes", 109], ["Bier", 89], ["Backfisch", 55]]}, {"item": "Bier", "total": 351, "solo": 117, "combo": 234, "partners": [["Softdrink", 89], ["Pommes", 78], ["Matjes", 60]]}, {"item": "Matjes", "total": 214, "solo": 59, "combo": 155, "partners": [["Bier", 60], ["Pommes", 49], ["Softdrink", 41]]}, {"item": "Backfisch", "total": 209, "solo": 49, "combo": 160, "partners": [["Pommes", 76], ["Softdrink", 55], ["Bier", 41]]}, {"item": "Cappuccino", "total": 92, "solo": 39, "combo": 53, "partners": [["Softdrink", 12], ["Crema", 9], ["Pommes", 7]]}, {"item": "Räucherlachs", "total": 84, "solo": 21, "combo": 63, "partners": [["Softdrink", 23], ["Pommes", 23], ["Matjes", 21]]}, {"item": "Nogger", "total": 79, "solo": 17, "combo": 62, "partners": [["Softdrink", 13], ["Twister", 12], ["Magnum Mandel", 12]]}], "pie": [{"name": "Pommes", "qty": 688}, {"name": "Softdrink", "qty": 588}, {"name": "Bier", "qty": 557}, {"name": "Backfisch", "qty": 272}, {"name": "Matjes", "qty": 262}, {"name": "Cappuccino", "qty": 116}, {"name": "Crema", "qty": 103}, {"name": "Nogger", "qty": 103}, {"name": "Räucherlachs", "qty": 98}, {"name": "Magnum Mandel", "qty": 96}, {"name": "Krabbe", "qty": 91}, {"name": "Cornetto Haselnuss", "qty": 88}, {"name": "Flutsch Finger", "qty": 85}, {"name": "Twister", "qty": 72}, {"name": "Magnum Classic", "qty": 66}, {"name": "Cornetto Zitrone", "qty": 59}, {"name": "Bismark", "qty": 59}, {"name": "Calippo", "qty": 57}, {"name": "Cornetto Erdbeer", "qty": 52}, {"name": "Sherry", "qty": 45}, {"name": "Sonstige (26)", "qty": 319}], "units_total": 3876, "daymix": {"dates": ["22.05", "23.05", "24.05", "25.05", "26.05", "27.05", "29.05", "30.05", "31.05", "01.06", "02.06", "03.06", "05.06", "06.06", "07.06", "08.06", "09.06", "10.06", "12.06", "13.06", "14.06", "15.06", "16.06", "17.06", "19.06", "20.06", "21.06", "22.06", "23.06", "24.06", "26.06", "27.06", "28.06", "29.06", "30.06"], "cats": ["Pommes", "Fischbrötchen", "Bier", "Softdrinks", "Kaffee", "Eis", "Snacks", "Sonstiges"], "data": {"Pommes": [18, 28, 66, 47, 12, 18, 26, 32, 21, 42, 21, 9, 39, 39, 6, 7, 5, 11, 2, 2, 0, 0, 55, 2, 33, 26, 15, 21, 15, 11, 13, 20, 12, 22, 26], "Fischbrötchen": [27, 24, 59, 36, 14, 20, 30, 32, 36, 30, 22, 17, 37, 36, 12, 20, 10, 13, 4, 0, 3, 2, 25, 10, 37, 45, 19, 22, 38, 36, 24, 28, 18, 31, 27], "Bier": [26, 40, 31, 18, 5, 9, 14, 16, 17, 18, 18, 13, 23, 20, 4, 5, 5, 13, 5, 2, 1, 0, 19, 3, 40, 46, 21, 16, 9, 22, 19, 24, 18, 10, 8], "Softdrinks": [24, 28, 28, 20, 12, 11, 21, 29, 12, 32, 21, 5, 12, 32, 3, 7, 5, 9, 1, 1, 0, 3, 44, 6, 35, 24, 16, 15, 16, 26, 52, 19, 28, 19, 19], "Kaffee": [9, 5, 15, 11, 9, 11, 11, 16, 20, 18, 6, 5, 8, 7, 5, 8, 3, 10, 1, 2, 1, 1, 20, 5, 6, 4, 4, 14, 9, 6, 10, 9, 16, 11, 16], "Eis": [14, 15, 37, 32, 27, 3, 18, 27, 8, 35, 14, 14, 16, 22, 1, 11, 25, 9, 9, 3, 2, 0, 30, 4, 74, 45, 22, 18, 13, 22, 66, 26, 62, 18, 22], "Snacks": [3, 1, 2, 5, 5, 1, 0, 3, 1, 1, 2, 2, 1, 2, 1, 0, 0, 8, 0, 0, 1, 0, 2, 0, 2, 2, 3, 1, 0, 0, 0, 0, 0, 0, 2], "Sonstiges": [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}, "hourmix": {"hours": ["12", "13", "14", "15", "16", "17"], "cats": ["Pommes", "Fischbrötchen", "Bier", "Softdrinks", "Kaffee", "Eis", "Snacks"], "pct": {"Pommes": [25.0, 19.6, 16.7, 16.9, 12.6, 22.5], "Fischbrötchen": [24.3, 29.7, 23.2, 16.9, 15.9, 20.7], "Bier": [15.9, 14.0, 14.0, 11.4, 12.6, 18.5], "Softdrinks": [19.2, 17.3, 14.8, 14.1, 19.6, 13.3], "Kaffee": [7.1, 5.5, 11.0, 12.6, 8.9, 4.3], "Eis": [6.9, 13.5, 19.8, 25.3, 28.8, 19.1], "Snacks": [1.7, 0.4, 0.4, 2.8, 1.6, 1.5]}, "units": {"Pommes": [148, 158, 112, 113, 72, 73], "Fischbrötchen": [144, 239, 156, 113, 91, 67], "Bier": [94, 113, 94, 76, 72, 60], "Softdrinks": [114, 139, 99, 94, 112, 43], "Kaffee": [42, 44, 74, 84, 51, 14], "Eis": [41, 109, 133, 169, 165, 62], "Snacks": [10, 3, 3, 19, 9, 5]}}, "catcol": {"Pommes": "#e2b33c", "Fischbrötchen": "#5aa9e6", "Bier": "#8bbf52", "Softdrinks": "#37b3a4", "Kaffee": "#f0915e", "Eis": "#e07ba0", "Snacks": "#9a91e8", "Sonstiges": "#9fb3c8"}, "pay": {"card_share": 38, "fee_std": 87.8, "fee_plus": 69.3}};
+const PROSE = {"weather": "<b>Das Wichtigste zum Wetter:</b> gutes Wetter hebt Besucherzahl und\n        Umsatz gemeinsam in dieselbe Richtung. Am stärksten wirkt der Wind. Die erste\n        Grafik zeigt den Tagesumsatz als Balken, <b>Farbe = Windstärke</b>: rote (windige)\n        Tage sind kurze Balken. Die zweite ist ein Streudiagramm: jeder Punkt ein Tag, die\n        Punktwolke fällt nach unten — mehr Wind, weniger Gäste.", "wind": "Der Wind wirkt wie ein <b>Schalter</b>, nicht wie ein sanfter Abfall: an\n        ruhigen Tagen (&lt;25 km/h) ~63 Bons pro Tag, bei starkem Wind (&gt;32 km/h) nur\n        noch ~14 — etwa ein Fünftel. Die Schwelle liegt bei etwa 30–33 km/h.", "hourly": "Die Nachfrage bildet ein <b>breites Plateau von 12:00 bis 16:00 Uhr</b>\n        (~86% aller Bons), Spitze gegen 13:00 Uhr, danach Abfall bis zur Schließung um\n        18:00 Uhr. Das sind keine „zwei Wellen\", wie früher angenommen. Volle Besetzung\n        und Küche in Bereitschaft — genau in diesem Fenster.", "hourmix": "Der Tag dreht sich in sich selbst um: mittags dominieren Fisch und\n        Pommes, bis 16:00 Uhr wächst der Eis-Anteil von 7% auf 29% der Stunde\n        (vervierfacht), Kaffee hat seine eigene Spitze um 14:00–15:00 Uhr (Kaffeezeit).\n        Die Verschiebung ist stabil — sie tritt auch an kühlen Tagen auf (&lt;17°: Eis\n        7%→24%), es ist der Rhythmus des Tages, nicht die Hitze. Der Mittagsbon ist zudem\n        teurer als der Nachmittagsbon (+1,97 €, p=0,0007). <b>In der Praxis:</b> Fisch und\n        Fritteuse von 12–14 Uhr voll einsatzbereit halten, ab 15:00 Uhr verlagert sich der\n        Schwerpunkt auf Gefriertruhe und Kaffeemaschine. Klick auf die Kategorien in der\n        Legende, um einzelne auszuwählen.", "pareto": "Das Kreisdiagramm zeigt die Top 20 Artikel <b>nach\n        Stückzahl</b> (nicht nach Umsatz), der gesamte Rest (26 Positionen) ist im Segment\n        „Sonstige\" ≈ 8% zusammengefasst. Nach Stückzahl ist das Bild flacher als nach Geld:\n        günstige, gängige Artikel rücken nach oben — Bier und Softdrinks folgen direkt auf\n        Pommes, und Eis (Nogger, Magnum Mandel und weitere) landet in den Top 20.\n        80% der Stückzahl entfallen auf 13 Artikel. Das zeigt, „was am häufigsten in die Hand\n        genommen wird\" — ein Anhaltspunkt für Auslage, Portionierung und Nachbestellung,\n        nicht für den Umsatz.", "daymix": "Jeder Balken ist ein Tag, die Länge = verkaufte Stück, die Farbe =\n        übergeordnete Kategorie (Pommes, Fischbrötchen, Bier, Softdrinks, Kaffee, Eis,\n        Snacks, Sonstiges). Man sieht sowohl das Tagesvolumen (Länge) als auch seine\n        Zusammensetzung: an warmen Tagen wächst der Anteil von Eis und Bier, an\n        kühlen/windigen Tagen ist der Balken kurz und verschiebt sich zu Fisch und Kaffee.\n        Cursor auf ein Segment — Kategorie und Stückzahl.", "basket": "Die Hälfte aller Bons hat nur eine Position, und <b>62% der\n        Essenkäufer gehen ohne Getränk</b>. Das ist der größte Umsatzhebel unabhängig\n        vom Wetter: Kombipreis „Essen + Getränk\", Nachfrage an der Kasse, Platzierung an\n        der Theke.<br><br>\n        <b>Was „solo\" gekauft wird (ein Artikel, ohne Zusatzverkauf)</b> — das sind konkrete\n        Ziele: am häufigsten allein genommen wird <b>Pommes</b> (166 Bons, 42% aller\n        Pommes-Bons — Pommes ohne Getränk!), gefolgt von Softdrinks und Bier. Die Grafik\n        unten zeigt für jeden Top-Artikel die gesamte Balkenhöhe als alle Bons mit diesem\n        Artikel, aufgeteilt in <b>solo</b> (nur dieser Artikel — verpasster Zusatzverkauf)\n        und <b>in Kombination</b>. Die Länge des Korallensegments = wo der Zusatzverkauf\n        verloren geht; im Tooltip des blauen Segments steht, womit der Artikel am\n        häufigsten kombiniert wird."};
+const META = {"period": "22.05–30.06.2026", "n_days": 35, "anom": ["17.05", "18.05", "19.05", "20.05"], "closed": ["Do"], "total_umsatz": 16821, "total_trans": 1730, "avg_ticket": 9.72};
+const UI = {"lang": "de", "locale": "de-DE", "page_title": "Strandkiosk — Dashboard", "h1": "Strandkiosk — interaktive Verkaufsauswertung", "h2": ["1. Verkäufe und Wetter nach Tagen", "2. Wind als „Schalter\"", "3. Stundenbelastung", "4. Zusammensetzung der Stunde: Mittag → Eis und Kaffee", "5. Wetterempfindlichkeit (Korrelationen)", "6. Sortiment: Top 20 nach Stückzahl", "7. Verkaufszusammensetzung nach Tagen (Stück)", "8. Warenkorb und Zusatzverkauf"], "cap_series": "Tagesumsatz; Balkenfarbe = Windstärke. Deutlich: windige (rote) Tage sind niedrig.", "cap_scatter": "Jeder Punkt ein Tag: max. Wind → Anzahl Gäste. Die Punktwolke fällt (r = {r}) — je stärker der Wind, desto weniger Gäste.", "cap_hourunits": "Dasselbe nach Stunden, aber in Stück (nicht in Bons und nicht in %) — man sieht, dass um 13:00 Uhr die meisten Positionen verkauft werden, nicht nur die meisten Bons.", "cap_hourmix": "Anteil der Kategorie an den Stück je Stunde (%). Cursor auf ein Segment — Prozent und Stückzahl.", "cap_corr": "Umsatz nach übergeordneten Kategorien (Pommes, Fischbrötchen, Bier, Softdrinks, Kaffee, Eis, Snacks) gegen das Wetter. r von +1 (steigt gemeinsam) bis −1 (Gegenläufigkeit). Cursor auf einen Balken — Wert.", "cap_basket": "Jeder Balken = alle Bons mit diesem Artikel, aufgeteilt in <b>solo</b> (nur dieser Artikel — verpasster Zusatzverkauf) und <b>in Kombination</b>. Cursor auf das blaue Segment — womit am häufigsten kombiniert wird.", "kpi_revenue": "Umsatz", "kpi_trans": "Transaktionen", "kpi_avgticket": "Ø Bon", "kpi_card": "Kartenanteil", "kpi_lines": "Positionen je Bon", "kpi_single": "Bons mit 1 Position", "kpi_miss": "Essen ohne Getränk", "chip_all": "Alle", "wind_legend": [["ruhig <25", "accent"], ["mäßig 25–32", "warn"], ["stark >32", "bad"]], "wind_word": "Wind", "unit_kmh": "km/h", "unit_units": "Stk.", "unit_min": "Min.", "ds_revenue": "Umsatz €", "ds_day": "Tag", "ds_trend": "Trend", "ds_trans_per_day": "Transaktionen/Tag", "ds_checks": "Bons", "ds_solo": "solo — nur dieser Artikel", "ds_combo": "in Kombination", "axis_eur_day": "€/Tag", "axis_wind": "max. Wind, km/h", "axis_trans_day": "Transaktionen/Tag", "axis_checks_day": "Bons/Tag", "axis_hour": "Stunde", "axis_units": "Stück", "axis_pct_hour": "% der Stunde (Stück)", "axis_corr": "Korrelation r", "axis_checks_item": "Bons mit diesem Artikel", "tt_trans_word": "Transaktionen", "tt_revenue_word": "Umsatz", "tt_days_word": "Tage", "tt_checks_word": "Bons", "tt_most_often_with": "am häufigsten mit:", "tt_solo_suffix": "solo — {pct}% der Bons mit diesem Artikel", "footer": "Zahlen — wiederholbares Skript <code>report_lib.py</code>; Text/Schlussfolgerungen — von Hand. Die Analyse ist deskriptiv, Kausalität wird nicht behauptet. Build: <code>scripts/build_dashboard.py</code>.", "wind_factors": [["Tmax", "Wärme"], ["Sonne", "Sonne"], ["Regen", "Regen"], ["Wind", "Wind"]]};
+const C = { ink:'#e8eef5', muted:'#9fb3c8', accent:'#37b3a4', warn:'#e2b33c',
+            bad:'#e26d5c', blue:'#5aa9e6', coral:'#f0915e', purple:'#9a91e8',
+            pink:'#e07ba0', green:'#8bbf52', grid:'rgba(255,255,255,.07)' };
+Chart.defaults.color = C.muted;
+Chart.defaults.font.family = '-apple-system,sans-serif';
+Chart.defaults.plugins.legend.labels.boxWidth = 12;
+
+const $ = id => document.getElementById(id);
+UI.h2.forEach((t,i)=> $('h2_'+(i+1)).textContent = t);
+['weather','wind','hourly','hourmix','pareto','daymix','basket'].forEach(k => $('p_'+k).innerHTML = PROSE[k]);
+$('cap_series').textContent = UI.cap_series;
+$('cap_scatter').textContent = UI.cap_scatter.replace('{r}', DATA.scatter_r);
+$('cap_hourunits').textContent = UI.cap_hourunits;
+$('cap_hourmix').textContent = UI.cap_hourmix;
+$('cap_corr').textContent = UI.cap_corr;
+$('cap_basket').innerHTML = UI.cap_basket;
+
+// Интерактивная легенда-чипсы: клик по категории — вкл/выкл, «Все»/«Alle» — показать всё
+function chipLegend(elId, chart){
+  const el=$(elId), ds=chart.data.datasets;
+  el.innerHTML = `<span class="chip" data-all="1">${UI.chip_all}</span>` + ds.map((d,i)=>{
+    const col = Array.isArray(d.backgroundColor) ? d.borderColor : (d.backgroundColor||d.borderColor);
+    return `<span class="chip" data-i="${i}"><span class="sw" style="background:${col}"></span>${d.label}</span>`;
+  }).join('');
+  el.querySelectorAll('.chip[data-i]').forEach(c=>c.onclick=()=>{
+    const i=+c.dataset.i, m=chart.getDatasetMeta(i);
+    m.hidden = m.hidden===null ? !ds[i].hidden : !m.hidden;
+    c.classList.toggle('off', m.hidden); chart.update();
+  });
+  el.querySelector('.chip[data-all]').onclick=()=>{
+    ds.forEach((_,i)=>chart.getDatasetMeta(i).hidden=false);
+    el.querySelectorAll('.chip[data-i]').forEach(c=>c.classList.remove('off'));
+    chart.update();
+  };
+}
+const CATCOL = DATA.catcol;
+
+// KPIs
+const kpis = [
+  [UI.kpi_revenue, META.total_umsatz.toLocaleString(UI.locale)+' €'],
+  [UI.kpi_trans, META.total_trans.toLocaleString(UI.locale)],
+  [UI.kpi_avgticket, META.avg_ticket+' €'],
+  [UI.kpi_card, DATA.pay.card_share+'%'],
+];
+$('kpis').innerHTML = kpis.map(k=>`<div class="kpi"><b>${k[1]}</b><span>${k[0]}</span></div>`).join('');
+$('basket_kpis').innerHTML = [
+  [UI.kpi_lines, DATA.basket.avg_lines],
+  [UI.kpi_single, DATA.basket.single+'%'],
+  [UI.kpi_miss, DATA.basket.miss+'%'],
+].map(k=>`<div class="kpi"><b>${k[1]}</b><span>${k[0]}</span></div>`).join('');
+
+const lbl = DATA.series.map(d=>d.date);
+const windColor = w => w>32 ? C.bad : (w>=25 ? C.warn : C.accent);
+$('windlegend').innerHTML = UI.wind_legend
+  .map(x=>`<span style="display:flex;align-items:center;gap:5px;"><span style="width:11px;height:11px;border-radius:2px;background:${C[x[1]]};"></span>${UI.wind_word} ${x[0]} ${UI.unit_kmh}</span>`).join('');
+
+// 1. Дневная выручка столбцами, цвет = сила ветра
+new Chart($('ch_series'), { type:'bar', data:{ labels:lbl, datasets:[{
+  label:UI.ds_revenue, data:DATA.series.map(d=>d.umsatz),
+  backgroundColor:DATA.series.map(d=>windColor(d.wind)) }]},
+  options:{ scales:{ y:{grid:{color:C.grid},title:{display:true,text:UI.axis_eur_day}}, x:{grid:{display:false}} },
+    plugins:{ legend:{display:false}, tooltip:{ callbacks:{
+      title:(t)=>{const d=DATA.series[t[0].dataIndex];return d.date+' ('+d.wday+')';},
+      afterLabel:(c)=>{const d=DATA.series[c.dataIndex];return `${UI.tt_trans_word} ${d.trans} · ${UI.wind_word} ${d.wind} ${UI.unit_kmh} · ${d.tmax}°C`;} }}}}});
+
+// 1b. Scatter: ветер -> транзакции, с трендом
+new Chart($('ch_scatter'), { data:{ datasets:[
+  {type:'scatter', label:UI.ds_day, data:DATA.series.map(d=>({x:d.wind,y:d.trans,date:d.date})),
+   backgroundColor:DATA.series.map(d=>windColor(d.wind)), pointRadius:5, pointHoverRadius:7},
+  {type:'line', label:UI.ds_trend, data:DATA.scatter_trend, borderColor:C.muted,
+   borderDash:[6,4], borderWidth:2, pointRadius:0, fill:false}
+]}, options:{
+  plugins:{ legend:{display:false}, tooltip:{ callbacks:{
+    label:(c)=>c.raw.date?`${c.raw.date}: ${UI.wind_word} ${c.raw.x} ${UI.unit_kmh} → ${c.raw.y} ${UI.tt_checks_word}`:'' }}},
+  scales:{ x:{grid:{color:C.grid},title:{display:true,text:UI.axis_wind}},
+           y:{grid:{color:C.grid},title:{display:true,text:UI.axis_trans_day},beginAtZero:true} }}});
+
+// 2. Wind buckets
+new Chart($('ch_wind'), { type:'bar', data:{ labels:DATA.buckets.map(b=>b.label),
+  datasets:[{label:UI.ds_trans_per_day,data:DATA.buckets.map(b=>b.trans),
+    backgroundColor:[C.accent,C.warn,C.bad]}]},
+  options:{ scales:{y:{grid:{color:C.grid},title:{display:true,text:UI.axis_checks_day}},x:{grid:{display:false}}},
+    plugins:{legend:{display:false},
+      tooltip:{callbacks:{afterLabel:(c)=>`${UI.tt_revenue_word} ~${DATA.buckets[c.dataIndex].umsatz} ${UI.axis_eur_day} · ${DATA.buckets[c.dataIndex].n} ${UI.tt_days_word}`}}}}});
+
+// 3. Hourly (чеков)
+new Chart($('ch_hourly'), { type:'bar', data:{ labels:DATA.hourly.map(h=>h.hour),
+  datasets:[{label:UI.ds_checks,data:DATA.hourly.map(h=>h.checks),
+    backgroundColor:DATA.hourly.map(h=>['12','13','14','15'].includes(h.hour)?C.accent:C.blue)}]},
+  options:{ scales:{y:{grid:{color:C.grid}},x:{grid:{display:false},title:{display:true,text:UI.axis_hour}}},
+    plugins:{legend:{display:false}}}});
+
+// 3b. Hourly по категориям, в ШТУКАХ (не %) — с чипсами-легендой
+const chHourUnits = new Chart($('ch_hourunits'), { type:'bar', data:{ labels:DATA.hourmix.hours.map(h=>h+':00'),
+  datasets:DATA.hourmix.cats.map(c=>({label:c,data:DATA.hourmix.units[c],
+    backgroundColor:CATCOL[c],stack:'hu'}))},
+  options:{ responsive:true, maintainAspectRatio:false,
+    scales:{x:{stacked:true,grid:{display:false},title:{display:true,text:UI.axis_hour}},
+            y:{stacked:true,grid:{color:C.grid},title:{display:true,text:UI.axis_units}}},
+    plugins:{legend:{display:false},
+      tooltip:{mode:'index',intersect:false,itemSort:(a,b)=>b.raw-a.raw,
+        callbacks:{label:(c)=>c.raw>0?`${c.dataset.label}: ${c.raw} ${UI.unit_units}`:null}}}}});
+chipLegend('hourunitslegend', chHourUnits);
+
+// 4. Состав часа — 100%-stacked по категориям с чипсами-легендой
+const chHourmix = new Chart($('ch_hourmix'), { type:'bar', data:{ labels:DATA.hourmix.hours.map(h=>h+':00'),
+  datasets:DATA.hourmix.cats.map(c=>({label:c,data:DATA.hourmix.pct[c],
+    backgroundColor:CATCOL[c],stack:'h'}))},
+  options:{ responsive:true, maintainAspectRatio:false,
+    scales:{x:{stacked:true,grid:{display:false},title:{display:true,text:UI.axis_hour}},
+            y:{stacked:true,grid:{color:C.grid},max:100,title:{display:true,text:UI.axis_pct_hour}}},
+    plugins:{legend:{display:false},
+      tooltip:{mode:'index',intersect:false,itemSort:(a,b)=>b.raw-a.raw,
+        callbacks:{label:(c)=>c.raw>0?`${c.dataset.label}: ${c.raw}% (${DATA.hourmix.units[c.dataset.label][c.dataIndex]} ${UI.unit_units})`:null}}}}});
+chipLegend('hourmixlegend', chHourmix);
+
+// 5. Корреляции категорий с погодой (grouped bar) с чипсами-легендой
+const cats = Object.keys(DATA.cat_corr);
+const factors = UI.wind_factors.map((f,i)=>[f[0],f[1],[C.warn,C.accent,C.blue,C.bad][i]]);
+const chCorr = new Chart($('ch_corr'), { type:'bar', data:{ labels:cats,
+  datasets:factors.map(f=>({label:f[1],backgroundColor:f[2],
+    data:cats.map(c=>DATA.cat_corr[c][f[0]])}))},
+  options:{ plugins:{legend:{display:false}},
+    scales:{y:{grid:{color:C.grid},suggestedMin:-0.8,suggestedMax:0.8,title:{display:true,text:UI.axis_corr}},
+    x:{grid:{display:false},ticks:{autoSkip:false,maxRotation:40,minRotation:30}}}}});
+chipLegend('corrlegend', chCorr);
+
+// 6. Ассортимент — pie по ШТУКАМ (топ-N + хвост); клик по строке легенды скрывает долю
+const PAL=['#1D9E75','#378ADD','#D85A30','#BA7517','#7F77DD','#D4537E','#639922','#5DCAA5',
+  '#E24B4A','#0F6E56','#B5D4F4','#F0997B','#ED93B1','#C0DD97','#FAC775','#85B7EB',
+  '#D3D1C7','#997DB2','#3B6D11','#0C447C','#9fb3c8'];
+const pieTotal=DATA.units_total;
+const chPie = new Chart($('ch_pareto'), { type:'pie', data:{ labels:DATA.pie.map(p=>p.name),
+  datasets:[{data:DATA.pie.map(p=>p.qty),backgroundColor:PAL,borderWidth:1,borderColor:'#172230'}]},
+  options:{ responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false},
+      tooltip:{callbacks:{label:(c)=>`${c.label}: ${c.raw.toLocaleString(UI.locale)} ${UI.unit_units} (${Math.round(c.raw/pieTotal*100)}%)`}}}}});
+$('pielegend').innerHTML =
+  `<div class="chip" data-all="1" style="display:inline-flex;margin-bottom:5px;">${UI.chip_all}</div>` +
+  DATA.pie.map((p,i)=>
+  `<div class="pierow" data-i="${i}" style="display:flex; align-items:center; gap:7px; padding:3px 0; cursor:pointer;">
+    <span style="width:11px;height:11px;border-radius:2px;background:${PAL[i]};flex:none;"></span>
+    <span style="flex:1;color:var(--ink);">${p.name}</span>
+    <span style="color:var(--muted);">${p.qty.toLocaleString(UI.locale)} ${UI.unit_units} · ${Math.round(p.qty/pieTotal*100)}%</span>
+  </div>`).join('');
+$('pielegend').querySelectorAll('.pierow').forEach(row=>row.onclick=()=>{
+  const i=+row.dataset.i;
+  chPie.toggleDataVisibility(i);
+  row.style.opacity = chPie.getDataVisibility(i) ? 1 : .35;
+  chPie.update();
+});
+$('pielegend').querySelector('.chip[data-all]').onclick=()=>{
+  DATA.pie.forEach((_,i)=>{ if(!chPie.getDataVisibility(i)) chPie.toggleDataVisibility(i); });
+  $('pielegend').querySelectorAll('.pierow').forEach(r=>r.style.opacity=1);
+  chPie.update();
+};
+
+// 7. Состав продаж по дням — горизонтальный stacked bar с чипсами-легендой
+const chDaymix = new Chart($('ch_daymix'), { type:'bar', data:{ labels:DATA.daymix.dates,
+  datasets:DATA.daymix.cats.map(c=>({label:c,data:DATA.daymix.data[c],
+    backgroundColor:CATCOL[c],stack:'d'}))},
+  options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
+    scales:{x:{stacked:true,grid:{color:C.grid},title:{display:true,text:UI.axis_units+' '+(UI.lang==='de'?'/Tag':'за день')}},
+            y:{stacked:true,grid:{display:false},ticks:{autoSkip:false}}},
+    plugins:{legend:{display:false},
+      tooltip:{mode:'index',intersect:false,
+        itemSort:(a,b)=>b.raw-a.raw,
+        callbacks:{label:(c)=>c.raw>0?`${c.dataset.label}: ${c.raw} ${UI.unit_units}`:null}}}}});
+chipLegend('daymixlegend', chDaymix);
+
+// 8. Корзина: на каждый товар — соло vs в комбинации (stacked, аддитивно)
+const basketTip = (c) => {
+  if (c.datasetIndex !== 1) return '';
+  const m = DATA.modes[c.dataIndex];
+  const sh = Math.round(m.solo / m.total * 100);
+  const pp = m.partners.map(p => p[0] + ' (' + p[1] + ')').join(', ');
+  return UI.tt_most_often_with + ' ' + pp + '\n' + UI.tt_solo_suffix.replace('{pct}', sh);
+};
+const chBasket = new Chart($('ch_basket'), { type:'bar', data:{ labels:DATA.modes.map(m=>m.item),
+  datasets:[
+    {label:UI.ds_solo,data:DATA.modes.map(m=>m.solo),backgroundColor:C.coral,stack:'s'},
+    {label:UI.ds_combo,data:DATA.modes.map(m=>m.combo),backgroundColor:C.blue,stack:'s'}
+  ]},
+  options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
+    scales:{x:{stacked:true,grid:{color:C.grid},title:{display:true,text:UI.axis_checks_item}},
+            y:{stacked:true,grid:{display:false}}},
+    plugins:{legend:{display:false}, tooltip:{callbacks:{afterLabel:basketTip}}}}});
+chipLegend('basketlegend', chBasket);
+
+
+$('footer').innerHTML = UI.footer;
+</script>
+</body>
+</html>

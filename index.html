@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пляжный киоск — дашборды</title>
+<style>
+  :root { --bg:#0f1720; --card:#172230; --ink:#e8eef5; --muted:#9fb3c8; --accent:#37b3a4; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+         display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  .wrap { max-width:420px; padding:24px; text-align:center; }
+  h1 { font-size:22px; margin-bottom:24px; }
+  a.card { display:block; background:var(--card); border-radius:14px; padding:20px;
+           margin:14px 0; color:var(--ink); text-decoration:none;
+           border:1px solid rgba(255,255,255,.08); transition:border-color .15s; }
+  a.card:hover { border-color:var(--accent); }
+  a.card b { display:block; font-size:17px; margin-bottom:4px; }
+  a.card span { font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Дашборды продаж</h1>
+  <a class="card" href="dashboard.html"><b>RU — полная версия</b><span>Русский, включает нагрузку прилавка</span></a>
+  <a class="card" href="dashboard_de.html"><b>DE — Version</b><span>Deutsch</span></a>
+</div>
+</body>
+</html>
